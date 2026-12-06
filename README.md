@@ -84,6 +84,13 @@ the stylesheet into Tailwind's components layer:
 @import "van-ui-extended/style.css" layer(components);
 ```
 
+### Migrating from 0.2.x
+
+0.3.0 requires **gridstack 14**, which replaced the `float` option with `mode`.
+`xDashboard`'s `float` prop keeps its name and maps to `mode: "float" | "top"`. If your app
+pins gridstack 12 or 13 (for its CSS or its own grids), upgrade it to 14; otherwise you
+end up with two copies and the stylesheet you import may not match the grid that runs.
+
 ### Migrating from 0.1.x
 
 0.2.0 removes Tailwind from the library.
@@ -179,13 +186,8 @@ The library exports the following components:
 
 Wrapper around [GridStack](https://gridstackjs.com/) following the VanJS reactive prop pattern. Each item carries its own `HTMLElement` (or factory), and the grid emits layout changes via `onChange`.
 
-`gridstack` is a **peer dependency** — install it in your app:
-
-```bash
-npm install gridstack
-```
-
-You must also import GridStack's CSS once at your app entry:
+`gridstack` (≥ 14) ships as a dependency. If your app also depends on it directly, keep it
+on 14.x so both resolve to one copy. Import GridStack's CSS once at your app entry:
 
 ```ts
 import "gridstack/dist/gridstack.min.css"
