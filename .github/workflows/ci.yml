@@ -22,6 +22,10 @@ jobs:
           node-version: 22
       # Yarn version comes from package.json `packageManager`.
       - run: corepack enable
+      # Without `packageManager`, Corepack falls back to Yarn 1, which ignores --immutable
+      # and the Yarn 4 lockfile: the build passes on whatever it resolves.
+      - name: Require Yarn 4
+        run: test "$(yarn --version | cut -d. -f1)" -ge 4
       - run: yarn install --immutable
       - run: yarn test
       - run: yarn build
