@@ -92,7 +92,9 @@ describe("WizardComponent markup", () => {
     const circles = [...mount().querySelectorAll<HTMLElement>(".vx-wizard__step-num")]
     expect(circles.map((c) => c.classList.contains("vx-wizard__step-num--inactive"))).toEqual([false, true])
     for (const circle of circles) {
-      expect(circle.getAttribute("style")).toMatch(/border-color: rgb\(101, 139, 138\);?$/)
+      // Assert the parsed property, not the serialized text: jsdom 31 folds
+      // border-style + border-color into a `border:` shorthand.
+      expect((circle as HTMLElement).style.borderColor).toBe("rgb(101, 139, 138)")
     }
   })
 

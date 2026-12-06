@@ -28,7 +28,7 @@ van.add(document.body, xTable({
 
 | Requirement   | Why                                                                      |
 | ------------- | ------------------------------------------------------------------------ |
-| `vanjs-core` (≥1.5.3, peer)  | All components are VanJS factories. Caller-owned `State<T>` everywhere. |
+| `vanjs-core` (≥1.2, dependency) | All components are VanJS factories. Caller-owned `State<T>` everywhere. Your app and the library must resolve **one** copy: a second one does not recognise your `State` objects and reactivity breaks without an error. |
 | `van-ui-extended/style.css`  | Components emit `vx-*` classes styled by this stylesheet. Import it once; without it the UI renders unstyled. |
 | Modern browser, ESM          | Bundle target is `esnext`. No SSR rendering — components touch `document` when called (e.g. xTable's outside-click delegate). Importing the package without a DOM is safe. |
 

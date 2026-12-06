@@ -197,7 +197,8 @@ export const xDashboard = ({
     column,
     cellHeight,
     margin,
-    float,
+    // gridstack 14 replaced `float: boolean` with `mode`; the prop keeps its name.
+    mode: float ? "float" : "top",
     staticGrid,
     disableDrag,
     disableResize,
@@ -223,7 +224,7 @@ export const xDashboard = ({
     grid = gridStackApi.GridStack.init(buildGridOptions(), container);
     initialized = true;
 
-    onInit?.(grid);
+    if (grid) onInit?.(grid);
     wireEvents();
 
     if (!stopUnmountWatcher) {
@@ -247,7 +248,7 @@ export const xDashboard = ({
 
     renderItems(current);
     grid = gridStackApi.GridStack.init(buildGridOptions(), container);
-    onInit?.(grid);
+    if (grid) onInit?.(grid);
     wireEvents();
   };
 

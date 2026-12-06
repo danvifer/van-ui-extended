@@ -1,6 +1,6 @@
 {
   "name": "van-ui-extended",
-  "description": "Extended VanJS UI component library: data tables, dashboards, cron builder, wizards, searchable selects, and CodeMirror/ECharts/Leaflet integrations.",
+  "description": "Extended VanJS UI component library: data tables, dashboards, cron builder, wizards, searchable selects and CodeMirror/ECharts integrations.",
   "keywords": [
     "vanjs",
     "vanjs-ui",
@@ -16,13 +16,11 @@
     "codemirror",
     "echarts",
     "chart",
-    "leaflet",
     "typescript"
   ],
-  "version": "0.2.1",
+  "version": "0.3.0",
   "author": {
-    "name": "wisewolftech",
-    "email": ""
+    "name": "wisewolftech"
   },
   "license": "Apache-2.0",
   "repository": {
@@ -68,28 +66,31 @@
     "@codemirror/lang-javascript": "^6.0.0",
     "@codemirror/lang-json": "^6.0.0",
     "@codemirror/lang-markdown": "^6.0.0",
+    "@codemirror/language": "^6.0.0",
     "@codemirror/lint": "^6.0.0",
     "@codemirror/state": "^6.0.0",
     "@codemirror/streamparser": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
     "codemirror": "^6.0.0",
     "cron-validator": "^1.3.1",
-    "cronstrue": "^2.59.0",
+    "cronstrue": "^2.59.0 || ^3.0.0",
     "echarts": "^5.4.0 || ^6.0.0",
-    "eslint-linter-browserify": "^9.0.0",
+    "eslint-linter-browserify": "^9.0.0 || ^10.0.0",
     "globals": "^17.0.0",
-    "gridstack": "^12.0.0",
+    "gridstack": "^14.0.0",
     "prettier": "^3.0.0",
     "thememirror": "^2.0.0",
     "vanjs-core": "^1.2.0"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.0.8",
-    "esbuild": "^0.24.2",
-    "jsdom": "^25.0.1",
-    "postcss": "^8.5.3",
-    "tailwindcss": "^4.0.8",
-    "typescript": "^5.7.3",
-    "vite": "^6.0.9",
-    "vitest": "^2.1.9"
-  }
+    "@tailwindcss/postcss": "^4.3.5",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "yarn@4.18.0"
 }
