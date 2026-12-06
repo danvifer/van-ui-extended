@@ -31,6 +31,7 @@ import {
   type PopoverCtx,
 } from "./xTable.filter.js";
 import { renderPaginationFooter } from "./xTable.pagination.js";
+import { safeCssValue } from "../cssValue.js";
 import { registerOutsideClick } from "./xTable.outsideClick.js";
 import {
   renderSelectionCell as renderSelectionCellHelper,
@@ -309,20 +310,36 @@ export const xTable = <T>(props: XTableProps<T>): ChildDom => {
     const baseClass = [
       "vx-table__cell", alignClass(col.align), col.headerClass ?? "",
     ].join(" ").trim();
+    const ariaSort = col.sortable
+      ? () => {
+          const dir = sortDirOf(col);
+          return dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none";
+        }
+      : null;
     if (slot) {
-      return th({ class: baseClass }, slot({
-        col,
-        sort: () => toggleSort(col),
-        sortDir: sortDirOf(col),
-      }));
+      // WHY: a child binding re-runs the slot when the sort changes, so it gets the current
+      // `sortDir`, and its reads stay out of whatever derive the table is built in.
+      return th({ class: baseClass, "aria-sort": ariaSort }, () => {
+        const out = slot({ col, sort: () => toggleSort(col), sortDir: sortDirOf(col) });
+        // A binding must yield one node; returning null would remove it for good.
+        if (out instanceof Node || typeof out === "string" || typeof out === "number") return out;
+        return span(...(Array.isArray(out) ? out : [out]));
+      });
     }
     return th(
-      { class: baseClass },
+      { class: baseClass, "aria-sort": ariaSort },
       col.sortable
         ? span(
             {
               class: "vx-table__sort",
+              role: "button",
+              tabindex: 0,
               onclick: () => toggleSort(col),
+              onkeydown: (e: KeyboardEvent) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                toggleSort(col);
+              },
             },
             col.label as ChildDom,
             () => {
@@ -570,9 +587,11 @@ export const xTable = <T>(props: XTableProps<T>): ChildDom => {
   // Inline `--xtable-primary` only when caller pinned a color; otherwise
   // the CSS variable cascades from the document (or falls back to the
   // theme's own `--vx-table-ring` / `--vx-table-accent` tokens).
-  const wrapperStyle = props.primaryColor
-    ? `--xtable-primary: ${props.primaryColor};`
-    : "";
+  const primaryColor = props.primaryColor ? safeCssValue("color", props.primaryColor) : null;
+  if (props.primaryColor && primaryColor === null) {
+    console.warn(`xTable: primaryColor "${props.primaryColor}" is not a CSS color; using the theme's.`);
+  }
+  const wrapperStyle = primaryColor ? `--xtable-primary: ${primaryColor};` : "";
 
   // Scroll region: top slot + table + bottom slot. The sticky <thead> lives here
   // (its scroll ancestor), so header pinning keeps working. The pagination footer

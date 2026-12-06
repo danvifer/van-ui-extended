@@ -164,7 +164,11 @@ The library exports the following components:
 - `TextAreaComponent`: Enhanced text area.
 - `Select`: Standard select component.
 - `xSelect` / `xOption`: Extended select component with search and custom rendering.
-- `WizardComponent`: Step-by-step wizard interface.
+- `WizardComponent`: Step-by-step wizard interface. Each step's `postAction` and the next
+  step's `preAction` are awaited before the wizard moves on; if one throws, the error is
+  logged and the wizard stays on the step. Save closes only after the last `postAction`
+  succeeds. Returns the overlay; building it again with the same `closed` state replaces
+  the previous one.
 - `CronComponent`: Visual cron expression editor.
 - `Widget`: Base widget container.
 - `TimePickerComponent`: Simple time selection.

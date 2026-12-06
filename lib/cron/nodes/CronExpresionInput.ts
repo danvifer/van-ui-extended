@@ -6,6 +6,7 @@ import { CronExpresionInputTemplateGenerator } from "../templates/CronExpresionI
 
 import { isValidCron } from 'cron-validator'
 import cronstrue from 'cronstrue';
+import { safeCssValue } from '../../cssValue.js'
 
 export class CronExpresionInput extends CronComponent {
   width: string | null | undefined
@@ -21,11 +22,13 @@ export class CronExpresionInput extends CronComponent {
   }
 
   connectedCallback() {
-    this.width = this.getAttribute("width")
-    this.height = this.getAttribute("height")
+    // Attributes end up inside inline styles: keep only values that cannot inject CSS.
+    this.width = safeCssValue("width", this.getAttribute("width")) ?? "auto"
+    this.height = safeCssValue("height", this.getAttribute("height")) ?? "auto"
     this.required = this.getAttribute("required") === "true"
     this.hotValidate = this.getAttribute("hotValidate") === "true"
-    const color = this.getAttribute("color")?.replace("#", "") || "000000"
+    const rawColor = this.getAttribute("color")?.replace("#", "") ?? ""
+    const color = /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(rawColor) ? rawColor : "000000"
     this.colorMain = "#" + color
     this.colorSecond = this.increaseBrightness(color, 10)
 

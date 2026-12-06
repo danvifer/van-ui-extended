@@ -106,3 +106,31 @@ describe("select.css", () => {
     expect(rule(".vx-legacy-select__menu")).toMatch(/transition-duration:\s*200ms/)
   })
 })
+
+describe("Select (legacy) multiple values", () => {
+  beforeEach(() => {
+    document.body.innerHTML = ""
+  })
+
+  it("notifies the caller's subscribers when the selection changes", async () => {
+    const multipleValues = van.state<string[]>([])
+    const seen: string[][] = []
+    van.derive(() => seen.push([...multipleValues.val]))
+    const root = mount({ multiple: true, multipleValues })
+    await tick()
+    expect(multipleValues.val).toEqual(["a"])
+
+    root.querySelectorAll<HTMLElement>(".vx-legacy-select__option")[1].click()
+    await tick()
+    expect(multipleValues.val).toEqual(["a", "b"])
+
+    root.querySelector<HTMLElement>(".vx-legacy-select__chip-remove")!.click()
+    await tick()
+    expect(multipleValues.val).toEqual(["b"])
+    expect(seen.at(-1)).toEqual(["b"])
+  })
+
+  it("does not submit an enclosing form", () => {
+    expect(mount().querySelector("button")!.type).toBe("button")
+  })
+})
