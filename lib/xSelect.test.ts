@@ -125,3 +125,36 @@ describe("xSelect / icons", () => {
     expect(second.querySelector(".vx-select__clear svg")).not.toBeNull();
   });
 });
+
+describe("xSelect / leaves nothing global behind", () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  const listboxes = () => document.querySelectorAll('[role="listbox"]').length;
+
+  it("mounts its listbox only while open", async () => {
+    const root = xSelect({}, xOption({ value: "a", text: "a", data: "a" }));
+    document.body.append(root);
+    await tick();
+    expect(listboxes()).toBe(0);
+
+    root.querySelector("input")!.click();
+    await tick();
+    expect(listboxes()).toBe(1);
+
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await tick();
+    expect(listboxes()).toBe(0);
+  });
+
+  it("closes and removes the listbox when the instance is detached while open", async () => {
+    const root = xSelect({}, xOption({ value: "a", text: "a", data: "a" }));
+    document.body.append(root);
+    root.querySelector("input")!.click();
+    await tick();
+    expect(listboxes()).toBe(1);
+
+    root.remove();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(listboxes()).toBe(0);
+  });
+});

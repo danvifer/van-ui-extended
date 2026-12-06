@@ -203,12 +203,12 @@ custom properties declared at the start of the xTable section of `dist/van-ui.cs
 | Feature             | Behavior                                                                |
 | ------------------- | ----------------------------------------------------------------------- |
 | Sort                | Click a sortable header → toggles asc → desc → none. `binaryStateSort:true` skips none. |
-| Pagination          | Footer shows `<start>–<end> of <total>`; next/prev/first/last buttons + custom rows-per-page dropdown. |
+| Pagination          | Footer shows `<start>–<end> of <total>`, where total counts the rows left after filtering; next/prev/first/last buttons + custom rows-per-page dropdown. Any filter change (global or per-column) goes back to page 1; in client-side mode the page is clamped when the rows shrink. |
 | Per-col filter `select` | Distinct values from `rows.val` (`Set` + `.sort()`), prefixed with `""` rendered as "(All)". **Exact** match on Apply. |
 | Per-col filter `basic`  | Substring match (case-insensitive). Apply commits draft → applied. |
 | Multi selection     | Indeterminate header checkbox while partially selected; toggling header selects/clears **all visible** rows (not the entire dataset). |
 | Virtual scroll      | 10k rows → ≤ `2 × sliceSize + 2` trs in DOM. Scroll updates slice based on `scrollTop / itemSize`. |
-| Server-side         | `onRequest` fires on pagination/filter changes AFTER the initial run; receives `{ pagination, filter, getCellValue }`. Internal sort/filter/paginate bypassed. |
+| Server-side         | `onRequest` fires on pagination/filter changes AFTER the initial run; receives `{ pagination, filter, getCellValue }`. Changes made in the same tick are coalesced into one call (a filter change plus its reset to page 1 sends a single request, on page 1). Internal sort/filter/paginate bypassed. |
 | Expansion           | Setting `slots.expandedRow` adds a leftmost chevron column; chevron click toggles `rowKey` in `expanded.val`. Expanded row spans every visible column. |
 | Primary color       | `primaryColor` writes inline `style="--xtable-primary: <color>"` on the wrapper (`.vx-table`, also `.xtable`). |
 | Loading             | Swaps tbody to a single full-width row. Default is a spinning SVG (`.vx-table__spinner`); `slots.loading` overrides. |

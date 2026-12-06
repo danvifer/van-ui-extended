@@ -1409,3 +1409,82 @@ describe("xTable / class contract", () => {
     },
   );
 });
+
+describe("xTable / pagination follows the filtered rows", () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  const manyRows = (n: number): Sensor[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: i + 1,
+      sensor: i < 12 ? `match-${i}` : `other-${i}`,
+      value: i,
+      unit: "u",
+      status: "OK",
+    }));
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("counts the filtered rows and goes back to page 1 when the filter changes", async () => {
+    const rows = van.state(manyRows(100));
+    const filter = van.state("");
+    const pagination = van.state({ page: 8, rowsPerPage: 10 });
+    van.add(document.body, xTable({ rows, columns: sensorCols, pagination, filter }));
+    expect(document.body.textContent).toContain("71–80 of 100");
+
+    filter.val = "match";
+    await flush();
+    expect(pagination.val.page).toBe(1);
+    expect(document.body.textContent).toContain("1–10 of 12");
+    expect(document.body.textContent).toContain("match-0");
+  });
+
+  it("clamps the page when the rows shrink", async () => {
+    const rows = van.state(manyRows(100));
+    const pagination = van.state({ page: 10, rowsPerPage: 10 });
+    van.add(document.body, xTable({ rows, columns: sensorCols, pagination }));
+
+    rows.val = rows.val.slice(0, 25);
+    await flush();
+    expect(pagination.val.page).toBe(3);
+    expect(document.body.textContent).toContain("21–25 of 25");
+  });
+
+  it("server-side — a filter change sends one request, already on page 1", async () => {
+    const rows = van.state(sampleSensors);
+    const filter = van.state("");
+    const pagination = van.state({ page: 4, rowsPerPage: 10, rowsNumber: 100 });
+    const pages: number[] = [];
+    van.add(
+      document.body,
+      xTable({
+        rows,
+        columns: sensorCols,
+        pagination,
+        filter,
+        onRequest: ({ pagination: p }) => {
+          pages.push(p.val.page);
+        },
+      }),
+    );
+
+    filter.val = "co2";
+    await flush();
+    expect(pages).toEqual([1]);
+  });
+});
+
+describe("xTable / single selection", () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  it("gives each table its own radio group", () => {
+    for (let i = 0; i < 2; i++) {
+      van.add(
+        document.body,
+        xTable({ rows: van.state(sampleSensors), columns: sensorCols, rowKey: "id", selection: "single" }),
+      );
+    }
+    const names = new Set(
+      [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((r) => r.name),
+    );
+    expect(names.size).toBe(2);
+  });
+});

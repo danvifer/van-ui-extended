@@ -582,8 +582,12 @@ export const TableComponent = <
                                         !action.condition
                                           ? div(
                                               {
-                                                class: "vx-legacy-table__menu-item",
+                                                class: action.disable?.(item as T)
+                                                  ? "vx-legacy-table__menu-item vx-legacy-table__menu-item--disabled"
+                                                  : "vx-legacy-table__menu-item",
+                                                "aria-disabled": action.disable?.(item as T) ? "true" : "false",
                                                 onclick: () => {
+                                                  if (action.disable?.(item as T)) return;
                                                   action.func(item as T);
                                                   item.actions.val =
                                                     !item.actions.val;
@@ -616,7 +620,7 @@ export const TableComponent = <
                                           class: "vx-legacy-table__action",
                                           disabled: () =>
                                             action.disable
-                                              ? !action.disable(item as T)
+                                              ? action.disable(item as T)
                                               : false,
                                           onclick: () => {
                                             action.func(item as T);
