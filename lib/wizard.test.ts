@@ -126,3 +126,93 @@ describe("WizardComponent markup", () => {
     }
   })
 })
+
+describe("WizardComponent step actions", () => {
+  beforeEach(() => {
+    document.body.innerHTML = ""
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  const buttonWithText = (text: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>(".vx-wizard button")].find((b) =>
+      b.textContent?.includes(text),
+    )!
+  const deferred = () => {
+    let resolve!: () => void
+    const promise = new Promise<void>((r) => (resolve = r))
+    return { promise, resolve }
+  }
+
+  it("moves to the next step only after the actions finish", async () => {
+    const post = deferred()
+    mount({ steps: [stubStep("One", { postAction: () => post.promise }), stubStep("Two")] })
+    buttonWithText("next").click()
+    await tick()
+    expect(document.querySelector(".vx-wizard__content")?.textContent).toContain("One")
+
+    post.resolve()
+    await tick()
+    await tick()
+    expect(document.querySelector(".vx-wizard__content")?.textContent).toContain("Two")
+  })
+
+  it("stays on the step and clears the spinner when an action fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    mount({
+      steps: [stubStep("One", { postAction: () => Promise.reject(new Error("boom")) }), stubStep("Two")],
+    })
+    buttonWithText("next").click()
+    await tick()
+    await tick()
+    expect(document.querySelector(".vx-wizard__content")?.textContent).toContain("One")
+    expect(buttonWithText("next").disabled).toBe(false)
+  })
+
+  it("closes on save only when the last postAction succeeds", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const closed = van.state(false)
+    let closeCalls = 0
+    let fail = true
+    mount({
+      closed,
+      closeWizard: () => closeCalls++,
+      steps: [
+        stubStep("Only", {
+          postAction: () => (fail ? Promise.reject(new Error("no")) : Promise.resolve()),
+        }),
+      ],
+    })
+    buttonWithText("Create").click()
+    await tick()
+    await tick()
+    expect([closed.val, closeCalls]).toEqual([false, 0])
+
+    fail = false
+    buttonWithText("Create").click()
+    await tick()
+    await tick()
+    expect([closed.val, closeCalls]).toEqual([true, 1])
+  })
+
+  it("replaces the overlay when built again with the same closed state", () => {
+    const closed = van.state(false)
+    mount({ closed })
+    mount({ closed })
+    expect(document.querySelectorAll(".vx-wizard").length).toBe(1)
+  })
+
+  it("is a labelled dialog with a named close button", () => {
+    const overlay = mount()
+    expect(overlay.getAttribute("role")).toBe("dialog")
+    const titleId = overlay.getAttribute("aria-labelledby")!
+    expect(document.getElementById(titleId)?.textContent).toBe("Wizard")
+    expect(overlay.querySelector(".vx-wizard__close")?.getAttribute("aria-label")).toBe("Close")
+  })
+
+  it("drops a backgroundColor that would inject other declarations", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    const panel = mount({ backgroundColor: "#fff; background-image: url(//x)" as `#${string}` })
+      .querySelector<HTMLElement>(".vx-wizard__panel")!
+    expect(panel.getAttribute("style")).toBe("")
+  })
+})

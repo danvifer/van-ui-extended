@@ -1,4 +1,5 @@
 import van, { ChildDom, State } from "vanjs-core";
+import { safeCssValue } from "./cssValue.js";
 const { div, button, span } = van.tags;
 const { circle, path, svg } = van.tags("http://www.w3.org/2000/svg")
 
@@ -42,19 +43,20 @@ export interface WizardProps {
  * color: the stylesheet then falls back to its default instead of painting transparent
  * buttons. Without `CSS` (jsdom, SSR) the value cannot be checked and is trusted.
  */
-const colorToken = (token: string, prop: string, value: string | undefined): string => {
+const colorDeclaration = (property: string, prop: string, value: string | undefined): string => {
   if (value === undefined) return ""
-  // `;{}` would escape the inline declaration; reject it even where CSS.supports is missing.
-  const invalid =
-    value.trim() === "" ||
-    /[;{}]/.test(value) ||
-    (typeof CSS !== "undefined" && CSS.supports?.("color", value) === false)
-  if (invalid) {
+  const safe = safeCssValue("color", value)
+  if (safe === null) {
     console.warn(`WizardComponent: ${prop} "${value}" is not a CSS color; using the default.`)
     return ""
   }
-  return `${token}: ${value};`
+  return `${property}: ${safe};`
 }
+
+// One overlay per `closed` state: a caller that builds the wizard again on every open
+// replaces the previous overlay instead of stacking hidden copies in <body>.
+const overlays = new WeakMap<State<boolean>, HTMLElement>()
+let wizardSeq = 0
 
 export const WizardComponent = (
   {
@@ -74,31 +76,34 @@ export const WizardComponent = (
     customSecondaryButtonStyle = "cursor: pointer;",
   }: WizardProps,
   ..._children: readonly ChildDom[]
-) => {
+): HTMLElement => {
   const loading = van.state(false)
   const colorTokens =
-    colorToken("--vx-wizard-btn-bg", "primaryColor", primaryColor) +
-    colorToken("--vx-wizard-btn-hover-bg", "secondaryColor", secondaryColor)
+    colorDeclaration("--vx-wizard-btn-bg", "primaryColor", primaryColor) +
+    colorDeclaration("--vx-wizard-btn-hover-bg", "secondaryColor", secondaryColor)
+  const titleId = `wizard-title-${++wizardSeq}`
   const primaryButtonClass = "vx-wizard__btn vx-wizard__btn--primary"
   const secondaryButtonClass = "vx-wizard__btn"
 
+  /**
+   * Runs the leaving step's postAction, then the entering step's preAction. Resolves to
+   * false when one of them throws: the error is logged and the wizard stays where it is.
+   */
   async function executeActions(
     preAction?: () => void | Promise<void>,
     postAction?: () => void | Promise<void>,
-    close?: boolean,
-  ) {
-    if (postAction) {
-      loading.val = true
-      await postAction()
+  ): Promise<boolean> {
+    if (!preAction && !postAction) return true
+    loading.val = true
+    try {
+      await postAction?.()
+      await preAction?.()
+      return true
+    } catch (err) {
+      console.error("WizardComponent: step action failed", err)
+      return false
+    } finally {
       loading.val = false
-    }
-    if (preAction) {
-      loading.val = true
-      await preAction()
-      loading.val = false
-    }
-    if (close) {
-      closed.val = true
     }
   }
 
@@ -125,13 +130,11 @@ export const WizardComponent = (
             class: primaryButtonClass,
             type: "submit",
             style: customPrimaryButtonStyle,
-            disabled: () => !steps[step.val].stepValid.val,
-            onclick: () => {
-              executeActions(
-                steps[step.val + 1].preAction,
-                steps[step.val].postAction,
-              )
-              step.val++
+            disabled: () => loading.val || !steps[step.val].stepValid.val,
+            onclick: async () => {
+              const from = step.rawVal
+              const ok = await executeActions(steps[from + 1].preAction, steps[from].postAction)
+              if (ok && step.rawVal === from) step.val = from + 1
             },
           },
           nextLabel,
@@ -145,9 +148,10 @@ export const WizardComponent = (
           {
             class: primaryButtonClass,
             style: customPrimaryButtonStyle,
-            disabled: () => !steps[step.val].stepValid.val,
-            onclick: () => {
-              executeActions(undefined, steps[step.val].postAction, true)
+            disabled: () => loading.val || !steps[step.val].stepValid.val,
+            onclick: async () => {
+              if (!(await executeActions(undefined, steps[step.rawVal].postAction))) return
+              closed.val = true
               closeWizard()
             },
           },
@@ -198,6 +202,9 @@ export const WizardComponent = (
   const overlay = div(
     {
       class: "vx-wizard",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": titleId,
       style: () => (closed.val ? "display:none;" : "") + colorTokens,
       onclick: (e: MouseEvent) => {
         if (e.target === e.currentTarget) {
@@ -209,18 +216,20 @@ export const WizardComponent = (
     div(
       {
         class: modalClass,
-        style: backgroundColor ? `background-color: ${backgroundColor};` : "",
+        style: colorDeclaration("background-color", "backgroundColor", backgroundColor),
       },
       div(
         { class: "vx-wizard__header" },
         button({
           class: "vx-wizard__close og ogiconclose",
+          type: "button",
+          "aria-label": "Close",
           onclick: () => {
             closed.val = true
             closeWizard()
           },
         }),
-        span({ class: "vx-wizard__title" }, title),
+        span({ class: "vx-wizard__title", id: titleId }, title),
       ),
       div(
         {
@@ -246,5 +255,8 @@ export const WizardComponent = (
     ),
   )
 
+  overlays.get(closed)?.remove()
+  overlays.set(closed, overlay)
   van.add(document.body, overlay)
+  return overlay
 }

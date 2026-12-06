@@ -40,10 +40,9 @@ export const Select = <T extends string | number>({
 
   function removeElement(value: T | undefined) {
     if (value !== undefined) {
-      const removeIndex =
-        multipleValues.val.findIndex((val) => val === value) ?? -1
-      if (removeIndex !== -1) {
-        multipleValues.val.splice(removeIndex, 1)
+      if (multipleValues.rawVal.includes(value)) {
+        // Reassign, never mutate: VanJS notifies the caller's subscribers on assignment only.
+        multipleValues.val = multipleValues.rawVal.filter((val) => val !== value)
         fillSelect()
       }
     }
@@ -51,7 +50,8 @@ export const Select = <T extends string | number>({
 
   function fillSelect() {
     const options: ChildDom[] = []
-    multipleValues.val.forEach((currentValue) => {
+    // rawVal: fillSelect also runs at construction, possibly inside a caller's derive.
+    multipleValues.rawVal.forEach((currentValue) => {
       const innerVal = values.find((val) => val.value === currentValue)
       options.push(
         span(
@@ -86,12 +86,12 @@ export const Select = <T extends string | number>({
 
   function setValue(value: T, func: ((value: T) => void) | undefined) {
     const innerVal = values.find((val) => val.value === value)
-    if (multipleValues.val.find((val) => val === value)) {
+    if (multipleValues.rawVal.includes(value)) {
       removeElement(value)
     } else {
       if (innerVal) {
         if (multiple) {
-          multipleValues.val.push(innerVal.value!)
+          multipleValues.val = [...multipleValues.rawVal, innerVal.value!]
           fillSelect()
         } else {
           innerValue.val = span(
@@ -118,8 +118,9 @@ export const Select = <T extends string | number>({
 
   if (initialVal) {
     if (multiple) {
-      if (initialVal.value !== undefined) {
-        multipleValues.val.push(initialVal.value)
+      const initial = initialVal.value
+      if (initial !== undefined && !multipleValues.rawVal.includes(initial)) {
+        multipleValues.val = [...multipleValues.rawVal, initial]
       }
       fillSelect()
     } else {
@@ -142,6 +143,8 @@ export const Select = <T extends string | number>({
         button(
           {
             class: selectClass + " vx-legacy-select__trigger",
+            // Not a submit button: inside a <form> a click would submit it.
+            type: "button",
           },
           innerValue as unknown as ChildDom,
         ),
