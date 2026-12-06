@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Yarn version comes from package.json `packageManager`.
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn test
+      - run: yarn build
+      - name: Package contents
+        run: npm pack --dry-run
