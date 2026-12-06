@@ -46,6 +46,8 @@ export interface SelectionCellArgs<T> {
   readonly row: T;
   readonly isRowSelected: (row: T) => boolean;
   readonly toggleRowSelection: (row: T) => void;
+  /** Radio group name, unique per table so two tables never share one group. */
+  readonly radioName: string;
 }
 
 export const renderSelectionCell = <T>(
@@ -58,7 +60,7 @@ export const renderSelectionCell = <T>(
       { class: "vx-table__select-cell" },
       input({
         type: "radio",
-        name: "xtable-single-select",
+        name: args.radioName,
         class: "vx-table__checkbox",
         checked: () => isRowSelected(row),
         onchange: () => toggleRowSelection(row),

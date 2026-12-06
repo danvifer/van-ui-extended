@@ -593,9 +593,46 @@ export const xSelect = (
     div({ class: "vx-select__field" }, inputEl, clearButtonEl, toggleButtonEl)
   )
 
-  document.body.appendChild(listboxEl)
+  // The listbox lives in <body> (to escape overflow: hidden ancestors) and the global
+  // listeners exist only while it is open, so an instance that is dropped leaves nothing
+  // behind once closed.
+  let teardownOpen: (() => void) | null = null
+
+  const onDocumentPointerDown = (e: PointerEvent) => {
+    const targetNode = e.target
+    if (!(targetNode instanceof Node)) return
+    if (rootEl.contains(targetNode) || listboxEl.contains(targetNode)) return
+    closeDropdown()
+  }
+  const onViewportChange = () => positionDropdown()
+
+  const attachOpen = () => {
+    if (teardownOpen) return
+    document.body.appendChild(listboxEl)
+    document.addEventListener("pointerdown", onDocumentPointerDown, true)
+    window.addEventListener("scroll", onViewportChange, true)
+    window.addEventListener("resize", onViewportChange)
+    // WHY: if a parent re-render detaches this instance while it is open, no event will
+    // ever close it and the listbox would float over the page forever.
+    let frame = 0
+    const watchConnected = () => {
+      if (!rootEl.isConnected) return closeDropdown()
+      frame = requestAnimationFrame(watchConnected)
+    }
+    frame = requestAnimationFrame(watchConnected)
+    teardownOpen = () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener("pointerdown", onDocumentPointerDown, true)
+      window.removeEventListener("scroll", onViewportChange, true)
+      window.removeEventListener("resize", onViewportChange)
+      listboxEl.remove()
+      teardownOpen = null
+    }
+  }
 
   const syncUi = () => {
+    if (isDropdownOpen.val) attachOpen()
+    else teardownOpen?.()
     listboxEl.style.display = isDropdownOpen.val ? "block" : "none"
     if (isDropdownOpen.val) positionDropdown()
 
@@ -649,25 +686,6 @@ export const xSelect = (
     syncUi()
     renderListbox()
     return 0
-  })
-
-  document.addEventListener(
-    "pointerdown",
-    (e) => {
-      if (!isDropdownOpen.val) return
-      const targetNode = e.target
-      if (!(targetNode instanceof Node)) return
-      if (rootEl.contains(targetNode) || listboxEl.contains(targetNode)) return
-      closeDropdown()
-    },
-    true
-  )
-
-  window.addEventListener("scroll", () => {
-    if (isDropdownOpen.val) positionDropdown()
-  }, true)
-  window.addEventListener("resize", () => {
-    if (isDropdownOpen.val) positionDropdown()
   })
 
   // NOTE: the initial render is performed by the `van.derive` above, which VanJS

@@ -48,6 +48,8 @@ const DEFAULT_ROWS_PER_PAGE_OPTIONS: readonly number[] = [5, 10, 20, 50, 0];
  * `van.derive`. Defining `onRequest` (or `pagination.rowsNumber`) switches
  * to server-side mode and bypasses the pipeline.
  */
+let tableSeq = 0;
+
 export const xTable = <T>(props: XTableProps<T>): ChildDom => {
   const rows = props.rows;
   const columns = props.columns;
@@ -164,6 +166,7 @@ export const xTable = <T>(props: XTableProps<T>): ChildDom => {
   if (props.onRequest) {
     const onRequest = props.onRequest;
     let firstRun = true;
+    let scheduled = false;
     van.derive(() => {
       void pagination.val;
       void filter.val;
@@ -171,11 +174,20 @@ export const xTable = <T>(props: XTableProps<T>): ChildDom => {
         firstRun = false;
         return;
       }
-      void onRequest({ pagination, filter, getCellValue: cellValue });
+      // WHY: a filter change also resets the page (below), so one user action changes
+      // two states. VanJS settles all derives inside one microtask; dispatching from the
+      // next one sends a single request with the final page instead of a stale one.
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        void onRequest({ pagination, filter, getCellValue: cellValue });
+      });
     });
   }
 
-  const visibleRows = van.derive((): readonly T[] => {
+  // Filtered and sorted rows before pagination (client-side mode only).
+  const processedRows = van.derive((): readonly T[] => {
     if (isServerSide()) return rows.val;
     const popMap = new Map<string, string>();
     for (const [k, st] of popoverStates) popMap.set(k, st.appliedValue.val);
@@ -183,13 +195,36 @@ export const xTable = <T>(props: XTableProps<T>): ChildDom => {
       filterRows(rows.val, filter.val, columns, cellValue, props.filterMethod),
       popMap, columns, cellValue,
     );
-    const sorted = sortRows(filtered, sortByState.val, descendingState.val, columns, cellValue);
-    if (virtualScrollOn) return sorted;
-    return paginateRows(sorted, pagination.val.page, pagination.val.rowsPerPage);
+    return sortRows(filtered, sortByState.val, descendingState.val, columns, cellValue);
+  });
+
+  const visibleRows = van.derive((): readonly T[] => {
+    if (isServerSide() || virtualScrollOn) return processedRows.val;
+    return paginateRows(processedRows.val, pagination.val.page, pagination.val.rowsPerPage);
   });
 
   const totalCount = (): number =>
-    pagination.val.rowsNumber ?? rows.val.length;
+    pagination.val.rowsNumber ?? processedRows.val.length;
+
+  // Any filter change goes back to page 1: the old page may not exist in the new result.
+  let prevFilters: readonly unknown[] | null = null;
+  van.derive(() => {
+    const current = [filter.val, ...[...popoverStates.values()].map((st) => st.appliedValue.val)];
+    const changed = prevFilters !== null && current.some((v, i) => v !== prevFilters![i]);
+    prevFilters = current;
+    if (changed && pagination.rawVal.page !== 1) {
+      pagination.val = { ...pagination.rawVal, page: 1 };
+    }
+  });
+
+  // Client-side: keep the page inside the range when rows shrink (data refresh, deletion).
+  van.derive(() => {
+    if (isServerSide() || virtualScrollOn) return;
+    const count = processedRows.val.length;
+    const { page, rowsPerPage } = pagination.rawVal;
+    const last = rowsPerPage > 0 ? Math.max(1, Math.ceil(count / rowsPerPage)) : 1;
+    if (page > last) pagination.val = { ...pagination.rawVal, page: last };
+  });
 
   const pagesCount = (): number => {
     const rpp = pagination.val.rowsPerPage;
@@ -272,8 +307,10 @@ export const xTable = <T>(props: XTableProps<T>): ChildDom => {
     (selection !== "none" ? 1 : 0) +
     (hasExpander ? 1 : 0);
 
+  const radioName = `xtable-select-${++tableSeq}`;
   const renderSelectionCell = (row: T): Element | null =>
     renderSelectionCellHelper({
+      radioName,
       selection, row, isRowSelected, toggleRowSelection,
     });
 

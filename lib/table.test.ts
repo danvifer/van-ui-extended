@@ -109,3 +109,37 @@ describe("TableComponent (legacy) icons", () => {
     expect(second.querySelector(".vx-legacy-table__sort-icon svg")).not.toBeNull()
   })
 })
+
+describe("TableComponent (legacy) actions", () => {
+  beforeEach(() => {
+    document.body.innerHTML = ""
+  })
+
+  const actions = (n: number, calls: string[]) =>
+    Array.from({ length: n }, (_, i) => ({
+      label: `Act ${i + 1}`,
+      func: () => calls.push(`Act ${i + 1}`),
+      disable: () => i === 1,
+    }))
+
+  it("disables exactly the actions whose disable() returns true", async () => {
+    const host = mount({ actionsColumn: actions(3, []) })
+    await tick()
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>(".vx-legacy-table__action")]
+    expect(buttons.map((b) => b.disabled)).toEqual([false, true, false])
+  })
+
+  it("does not run a disabled action from the overflow menu", async () => {
+    const calls: string[] = []
+    const host = mount({ actionsColumn: actions(5, calls) })
+    await tick()
+    host.querySelector<HTMLElement>(".vx-legacy-table__menu-btn")!.click()
+    await tick()
+    const items = [...host.querySelectorAll<HTMLElement>(".vx-legacy-table__menu-item")]
+    expect(items.length).toBe(5)
+    items[1].click()
+    items[0].click()
+    expect(calls).toEqual(["Act 1"])
+    expect(items[1].getAttribute("aria-disabled")).toBe("true")
+  })
+})

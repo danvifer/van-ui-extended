@@ -294,6 +294,12 @@
   cursor: pointer;
 }
 
+.vx-legacy-table__menu-item--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 @media (hover: hover) {
   .vx-legacy-table__menu-item:hover {
     background-color: #fff;
