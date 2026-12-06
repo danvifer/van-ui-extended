@@ -1409,3 +1409,29 @@ describe("xTable / class contract", () => {
     },
   );
 });
+
+describe("xTable / outside click after a re-attach", () => {
+  beforeEach(() => document.body.replaceChildren());
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("still closes an open filter popover when the table was detached and attached again", async () => {
+    const filterableCols: XColumn<Sensor>[] = sensorCols.map((c, i) =>
+      i === 0 ? { ...c, columnFilter: "basic" } : c,
+    );
+    const host = document.body.appendChild(document.createElement("div"));
+    van.add(host, xTable({ rows: van.state(sampleSensors), columns: filterableCols }));
+    await settle();
+    host.remove();
+    await settle();
+    document.body.append(host);
+    await settle();
+
+    host.querySelector<HTMLButtonElement>("thead th button")!.click();
+    await settle();
+    expect(host.querySelector('thead th input[type="text"]')).not.toBeNull();
+
+    document.body.click();
+    await settle();
+    expect(host.querySelector('thead th input[type="text"]')).toBeNull();
+  });
+});

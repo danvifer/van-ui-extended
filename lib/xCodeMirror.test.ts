@@ -42,6 +42,8 @@ describe("xCodeMirror lazy heavy deps", () => {
   it("loads eslint on the first lint pass and reports diagnostics", async () => {
     const editor = xCodeMirror({ value: "", language: "javascript" })
     document.body.append(editor)
+    // The view is built on connect, one microtask after the append.
+    await Promise.resolve()
     const view = EditorView.findFromDOM(editor)!
 
     // A doc change is what schedules the lint pass, which is what pulls eslint.
@@ -57,5 +59,35 @@ describe("xCodeMirror lazy heavy deps", () => {
     )
 
     editor.destroy()
+  })
+})
+describe("xCodeMirror detached and attached again", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it("keeps its text across a detach, takes edits while detached, and shows them on return", async () => {
+    const editor = xCodeMirror({ value: "step one", language: "markdown" })
+    expect(editor.getValue()).toBe("step one")
+
+    document.body.append(editor)
+    await settle()
+    expect(EditorView.findFromDOM(editor)).not.toBeNull()
+
+    editor.remove()
+    await settle()
+    expect(editor.querySelector(".cm-editor")).toBeNull()
+    editor.setValue("edited while away")
+
+    document.body.append(editor)
+    await settle()
+    const view = EditorView.findFromDOM(editor)!
+    expect(view.state.doc.toString()).toBe("edited while away")
+    expect(editor.querySelectorAll(".cm-editor").length).toBe(1)
+
+    editor.destroy()
+  })
+
+  it("starts empty when value is null", () => {
+    const editor = xCodeMirror({ value: null, language: "markdown" })
+    expect(editor.getValue()).toBe("")
   })
 })

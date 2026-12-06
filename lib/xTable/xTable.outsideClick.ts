@@ -1,14 +1,13 @@
+import { watchConnection } from "../lifecycle.js";
+
 /**
  * Single module-level `document` click listener delegates to every live
  * `xTable` instance. Each instance registers its own "close all popovers"
  * callback; the delegate invokes them when the click target is not inside
  * the instance's wrapper element.
  *
- * Cleanup is best-effort: a `MutationObserver` watches the document for
- * the wrapper's detachment and removes the callback when it goes away.
- * If `MutationObserver` is unavailable, the callback stays registered —
- * a bounded memory leak proportional to the number of mounted/unmounted
- * tables, which we accept rather than pay for explicit lifecycle hooks.
+ * A handler is registered only while its wrapper is in the document, so a table that is
+ * dropped holds nothing here and one that is re-attached closes its popovers again.
  */
 
 type OutsideClickHandler = (target: EventTarget | null) => void;
@@ -37,20 +36,9 @@ export const registerOutsideClick = (
     if (target instanceof Node && wrapper.contains(target)) return;
     onOutside();
   };
-  handlers.add(handler);
   installListener();
-
-  if (typeof MutationObserver !== "undefined") {
-    const obs = new MutationObserver(() => {
-      if (!wrapper.isConnected) {
-        handlers.delete(handler);
-        obs.disconnect();
-      }
-    });
-    queueMicrotask(() => {
-      const root =
-        wrapper.ownerDocument?.body ?? wrapper.parentNode ?? null;
-      if (root) obs.observe(root, { childList: true, subtree: true });
-    });
-  }
+  watchConnection(wrapper, {
+    onConnect: () => handlers.add(handler),
+    onDisconnect: () => handlers.delete(handler),
+  });
 };
