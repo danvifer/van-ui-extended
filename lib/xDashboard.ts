@@ -1,4 +1,5 @@
 import van from "vanjs-core";
+import { watchConnection } from "./lifecycle.js";
 import type { State } from "vanjs-core";
 import type {
   GridStack,
@@ -54,31 +55,6 @@ const resolveProp = <T>(v: T | State<T> | (() => T)): T => {
   if (typeof v === "function") return (v as () => T)();
   if (isVanState<T>(v)) return v.val;
   return v;
-};
-
-const onElementRemoved = (el: Element, onRemove: () => void) => {
-  let removed = false;
-
-  const stop = () => {
-    if (removed) return;
-    removed = true;
-    try {
-      onRemove();
-    } catch {}
-    try {
-      observer.disconnect();
-    } catch {}
-  };
-
-  const observer = new MutationObserver(() => {
-    if (!document.contains(el)) stop();
-  });
-
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-  });
-  return stop;
 };
 
 type GridStackModuleLike = {
@@ -167,24 +143,24 @@ export const xDashboard = ({
 }: XDashboardProps): HTMLDivElement => {
   let gridStackApi: GridStackModuleLike | null = null;
   let grid: GridStack | null = null;
-  let stopUnmountWatcher: (() => void) | null = null;
-  let initialized = false;
+  // The container holds widgets that still match `items`. A grid re-created on reconnect
+  // reuses them as they are: GridStack keeps each widget's position in its gs-* attributes.
+  let rendered = false;
+  let rebuildQueued = false;
 
   const container = div({
     class: `grid-stack${className ? ` ${className}` : ""}`,
   }) as HTMLDivElement;
 
-  const dispose = () => {
-    if (grid) {
-      try {
-        grid.offAll();
-      } catch {}
-      try {
-        grid.destroy(false);
-      } catch {}
-      grid = null;
-    }
-    initialized = false;
+  const destroyGrid = () => {
+    if (!grid) return;
+    try {
+      grid.offAll();
+    } catch {}
+    try {
+      grid.destroy(false);
+    } catch {}
+    grid = null;
   };
 
   const renderItems = (current: XDashboardItems) => {
@@ -212,56 +188,56 @@ export const xDashboard = ({
     });
   };
 
-  const init = async () => {
-    if (initialized) return;
-
-    const mod = await import("gridstack");
-    gridStackApi = getGridStackApi(mod);
-
-    const current = resolveProp(items);
-    renderItems(current);
-
-    grid = gridStackApi.GridStack.init(buildGridOptions(), container);
-    initialized = true;
-
-    if (grid) onInit?.(grid);
-    wireEvents();
-
-    if (!stopUnmountWatcher) {
-      stopUnmountWatcher = onElementRemoved(container, dispose);
-    }
-  };
-
-  const rebuild = () => {
+  const createGrid = () => {
     if (!gridStackApi) return;
-    const current = resolveProp(items);
-
-    if (grid) {
-      try {
-        grid.offAll();
-      } catch {}
-      try {
-        grid.destroy(false);
-      } catch {}
-      grid = null;
+    if (!rendered) {
+      renderItems(resolveProp(items));
+      rendered = true;
     }
-
-    renderItems(current);
     grid = gridStackApi.GridStack.init(buildGridOptions(), container);
     if (grid) onInit?.(grid);
     wireEvents();
   };
 
-  requestAnimationFrame(() => {
-    void init();
-  });
+  const init = async () => {
+    if (grid) return;
+    try {
+      gridStackApi ??= getGridStackApi(await import("gridstack"));
+    } catch (err) {
+      console.error("[xDashboard] failed to load gridstack", err);
+      container.textContent = "Failed to load dashboard";
+      return;
+    }
+    // Detached while gridstack was loading, or a concurrent init won the race.
+    if (grid || !container.isConnected) return;
+    createGrid();
+  };
 
+  // WHY: `items` changed, so re-render, but on the next microtask and outside this derive.
+  // Item content factories run during the render; inside the derive, every `.val` they
+  // read would subscribe it, and each tick of one widget's state would rebuild the grid.
+  let firstRun = true;
   van.derive(() => {
     resolveProp(items);
-    if (!initialized) return 0;
-    rebuild();
+    if (firstRun) {
+      firstRun = false;
+      return 0;
+    }
+    rendered = false;
+    if (!grid || rebuildQueued) return 0;
+    rebuildQueued = true;
+    queueMicrotask(() => {
+      rebuildQueued = false;
+      if (!grid) return;
+      destroyGrid();
+      createGrid();
+    });
     return 0;
   });
+
+  // Built on connect, released on disconnect: a dashboard in a tab or a wizard step comes
+  // back with its widgets where the user left them.
+  watchConnection(container, { onConnect: () => void init(), onDisconnect: destroyGrid });
 
   return container;
 };

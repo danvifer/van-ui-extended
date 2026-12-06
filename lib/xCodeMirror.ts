@@ -11,11 +11,12 @@ import {
   setDiagnostics,
   type Diagnostic,
 } from "@codemirror/lint"
-import { EditorState } from "@codemirror/state"
+import { EditorState, type TransactionSpec } from "@codemirror/state"
+import { watchConnection } from "./lifecycle.js"
 import { dracula } from "thememirror"
 
 export interface XCodemirrorProps {
-  readonly value: any
+  readonly value?: unknown
   readonly language?: string
   readonly ownGlobals?: Record<string, unknown>
   // Make the editor read-only (view stays selectable/copyable).
@@ -233,30 +234,42 @@ export const xCodeMirror = (
     return extensions
   }
   const element = document.createElement("div") as unknown as XCodeMirrorElement
-  const editorView = new EditorView({
-    doc: new String(value).toString(),
-    parent: element,
+
+  // A live EditorView exists only while the element is in the document (a view registers
+  // global listeners and observers). Detached, the editor is just its state: text, undo
+  // history, selection and diagnostics all survive, and the next connect builds a view
+  // from it. So an editor in a wizard step or a tab is intact when the user comes back.
+  let parked: EditorState | null = EditorState.create({
+    doc: value == null ? "" : String(value),
     extensions: codemirrorExtension(),
   })
+  let view: EditorView | null = null
 
-  let disposed = false
-  const dispose = () => {
-    if (disposed) return
-    disposed = true
-    try {
-      editorView.destroy()
-    } catch {}
-    try {
-      observer.disconnect()
-    } catch {}
+  const currentState = (): EditorState => view?.state ?? parked!
+  const apply = (spec: TransactionSpec) => {
+    if (view) view.dispatch(spec)
+    else parked = parked!.update(spec).state
   }
-  const observer = new MutationObserver(() => {
-    if (!document.contains(element)) dispose()
-  })
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-  })
+
+  const park = () => {
+    if (!view) return
+    parked = view.state
+    try {
+      view.destroy()
+    } catch {}
+    view = null
+  }
+  const unpark = () => {
+    if (view || !parked) return
+    view = new EditorView({ state: parked, parent: element })
+    parked = null
+  }
+
+  const stopWatching = watchConnection(element, { onConnect: unpark, onDisconnect: park })
+  const dispose = () => {
+    stopWatching()
+    park()
+  }
   element.format = async function format() {
     let parser = "babel"
     switch (language) {
@@ -283,33 +296,33 @@ export const xCodeMirror = (
         break
     }
     const { format: runPrettier, plugins } = await loadPrettier()
-    const formatted = await runPrettier(editorView.state.doc.toString(), {
+    const formatted = await runPrettier(currentState().doc.toString(), {
       parser: parser,
       plugins: plugins,
       tabWidth: 4,
       useTabs: false,
     })
-    editorView.dispatch({
+    apply({
       changes: {
         from: 0,
-        to: editorView.state.doc.length,
+        to: currentState().doc.length,
         insert: formatted,
       },
     })
   }
 
-  element.getValue = () => editorView.state.doc.toString()
+  element.getValue = () => currentState().doc.toString()
 
   element.setValue = (next: string) => {
-    editorView.dispatch({
-      changes: { from: 0, to: editorView.state.doc.length, insert: next },
+    apply({
+      changes: { from: 0, to: currentState().doc.length, insert: next },
     })
   }
 
   // Map 1-based line/column host diagnostics to CodeMirror's absolute offsets
   // and underline them. Replaces any previously set host diagnostics.
   element.setDiagnostics = (diags: XCodeMirrorDiagnostic[]) => {
-    const doc = editorView.state.doc
+    const doc = currentState().doc
     const cmDiags: Diagnostic[] = diags.map((d) => {
       const lineNo = Math.min(Math.max(d.line || 1, 1), doc.lines)
       const lineInfo = doc.line(lineNo)
@@ -325,7 +338,7 @@ export const xCodeMirror = (
             : "error"
       return { from, to: lineInfo.to, severity, message: d.message }
     })
-    editorView.dispatch(setDiagnostics(editorView.state, cmDiags))
+    apply(setDiagnostics(currentState(), cmDiags))
   }
 
   element.destroy = dispose

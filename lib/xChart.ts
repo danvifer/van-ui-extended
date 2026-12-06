@@ -1,4 +1,5 @@
 import van from "vanjs-core";
+import { watchConnection } from "./lifecycle.js";
 import type { State } from "vanjs-core";
 import type { ECharts, EChartsOption } from "echarts";
 
@@ -45,30 +46,6 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 const createThemeName = () =>
   `xchart_theme_${Math.random().toString(36).slice(2)}`;
 
-const onElementRemoved = (el: Element, onRemove: () => void) => {
-  let removed = false;
-
-  const stop = () => {
-    if (removed) return;
-    removed = true;
-    try {
-      onRemove();
-    } catch {}
-    try {
-      observer.disconnect();
-    } catch {}
-  };
-
-  const observer = new MutationObserver(() => {
-    if (!document.contains(el)) stop();
-  });
-
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-  });
-  return stop;
-};
 
 type EChartsModuleLike = {
   init: (el: HTMLElement, theme?: string) => ECharts;
@@ -98,7 +75,6 @@ export const xChart = ({
 
   let resizeObserver: ResizeObserver | null = null;
   let windowResizeHandler: (() => void) | null = null;
-  let stopUnmountWatcher: (() => void) | null = null;
 
   const boundEvents = new Map<string, (params: any) => void>();
   let resolvedThemeName: string | null = null;
@@ -192,10 +168,6 @@ export const xChart = ({
       windowResizeHandler = () => chart?.resize();
       window.addEventListener("resize", windowResizeHandler, { passive: true });
     }
-
-    if (!stopUnmountWatcher) {
-      stopUnmountWatcher = onElementRemoved(container, dispose);
-    }
   };
 
   const resolveTheme = (): string | null => {
@@ -215,8 +187,15 @@ export const xChart = ({
 
     applySize();
 
-    const mod = await import("echarts");
-    echartsApi = getEChartsApi(mod);
+    try {
+      echartsApi ??= getEChartsApi(await import("echarts"));
+    } catch (err) {
+      console.error("[xChart] failed to load echarts", err);
+      container.textContent = "Failed to load chart";
+      return;
+    }
+    // Detached while echarts was loading, or a concurrent init won the race.
+    if (chart || !container.isConnected) return;
 
     resolvedThemeName = resolveTheme();
 
@@ -230,9 +209,9 @@ export const xChart = ({
     chart.resize();
   };
 
-  requestAnimationFrame(() => {
-    void init();
-  });
+  // Built on connect, released on disconnect: a chart in a wizard step or a tab comes back
+  // when its step does, and one that is never mounted never loads echarts.
+  watchConnection(container, { onConnect: () => void init(), onDisconnect: dispose });
 
   van.derive(() => {
     resolveProp(options);

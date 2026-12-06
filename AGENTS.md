@@ -89,6 +89,10 @@ TypeScript types are the source of truth.
   parameter and return types. Internal helpers can rely on inference.
 - ESM as Node resolves it (`moduleResolution: NodeNext`): relative imports name their file
   (`./xButton.js`, `../cultures/index.js`), and `tsc` rejects extensionless ones.
+- Resources tied to the page (chart/editor instances, global listeners, observers): acquire
+  them on connect and release them on disconnect with `watchConnection` from
+  `lib/lifecycle.ts`. Never add a per-component MutationObserver, and never dispose for
+  good on removal: wizard steps, tabs and modals detach a subtree and attach it again.
 - No DOM at module scope: build nodes inside the component call (icons are factories, as in
   `xTable/xTable.icons.ts`). `lib/index.test.ts` imports the package without a DOM.
 - File organisation: many small files (< 400 LOC typical). xTable is split into
